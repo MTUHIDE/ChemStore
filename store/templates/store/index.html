@@ -87,10 +87,10 @@
                             {% if page_obj %}
                                 {% for container in page_obj %}
                                     <tr class="expandable my-2">
-                                        <td class="a">
+                                        <td class = "a" id="container-name-{{ container.pk }}">
                                             {{ container.product_name }}
                                         </td>
-                                        <td class="a">
+                                        <td id="container-location-{{ container.pk }}">
                                             {{ container.location }}
                                         </td>
                                         <td class="a">
@@ -99,12 +99,12 @@
                                                 <span class="hazard {% cycle 'hazard-exclamation' 'hazard-skull' 'hazard-gas' 'hazard-environment' 'hazard-bomb' 'hazard-corrosion' %}"></span>
                                             </span>
                                         </td>
-                                        <td class="a">
+                                        <td id="container-size-{{ container.pk }}">
                                             {{ container.size }}
                                         </td>
                                         <td class="a">
                                             <button type="button" class="btn" data-bs-toggle="modal" data-bs-target="#view-modal" title="view"
-                                                data-id="{{container.pk}}" data-name = "{{ container.product_name }}" data-location = "{{ container.location }}"
+                                                data-id="{{container.pk}}" data-name = "{{ container.product_name }}" data-location = "{{ container.location.pk|default:'' }}" data-location-name="{{ container.location|default:'' }}" data-notes = "{{ container.notes }}"
                                                  
                                                 data-size = "{{ container.size }}" onclick = "openView(this)">
                                                 <i class="fa-solid fa-pen-to-square"></i>
@@ -120,7 +120,9 @@
                                                 {% endfor %}
                                             {% endfor %}
                                             {% for chem in container.containerchemicals_set.all %}
-                                            <span class="data-chemical" data-name="{{ chem.chemical_cas }}" data-size="{{ chem.quantity }} {{ chem.preferred_unit}}" data-manufacturer="{{ chem.manufacturer }}" data-catalog="{{ chem.catalog_number }}"></span>
+                                            <span class="data-chemical" data-name="{{ chem.chemical_cas }}" data-size="{{ chem.quantity }} {{ chem.preferred_unit}}" data-manufacturer="{{ chem.manufacturer }}" data-catalog="{{ chem.catalog_number }}"
+                                                data-quantity="{{ chem.quantity }}" data-unit="{{ chem.preferred_unit }}" data-state="{{ chem.state_of_matter }}" data-id="{{ chem.pk }}" data-cas="{{ chem.chemical_cas }}" data-pubchem-cid="{{ chem.pubchem_cid }}"></span>
+                                            </span>
                                             {% endfor %}
                                             </div>
 
@@ -313,7 +315,8 @@
                             <div class="d-flex justify-content-end mt-auto pt-3">
 
                             <!-- Edit button -->
-                            <button type="button" class="btn btn-secondary rounded-pill px-4 fw-bold" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#edit-modal">
+                            <button type="button" class="btn btn-secondary rounded-pill px-4 fw-bold" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#edit-modal"
+                            onclick="openEdit()">   
                                 EDIT
                             </button>
                         </div>
@@ -322,18 +325,69 @@
             </div>
         </div>
     </div>
-            <!--New Edit Modal HTML-->
+            <!-- Edit Container Modal -->
             <div class="modal fade fixed-modal" tabindex="-1" role="dialog" id="edit-modal">
                 <div class="modal-dialog modal-dialog-centered">
                     <div class="modal-content">
+
                         <div class="modal-header">
                             <h5 class="modal-title">Edit Container</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            <button type="button" class="btn-close"
+                                data-bs-dismiss="modal" aria-label="Close">
+                            </button>
                         </div>
-                        <div class="modal-body" id="edit-modal-body"></div>
+
+                        <div class="modal-body" id="edit-modal-body">
+
+                            <div class="mb-3">
+                                <label for="name-input" class="form-label">Container Name</label>
+                                <input type="text" class="form-control" id="name-input">
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="size-input" class="form-label">Quantity</label>
+                                <input type="number" step="1" min="0" class="form-control" id="size-input">
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="location-input" class="form-label">Location</label>
+                                <select class="form-select" id="location-input">
+                                    {% for location in locations %}
+                                        <option value="{{ location.pk }}">
+                                            {{ location }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="notes-input" class="form-label">Notes</label>
+                                <input type="text" class="form-control" id="notes-input">
+                            </div>
+
+                            <!-- Chemical Editing Section -->
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <label class="form-label fw-bold mb-0">CHEMICALS</label>
+
+                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                            onclick="addEditChemical()">
+                                        + Add Chemical
+                                    </button>
+                                </div>
+
+                                <div id="edit-chemicals"></div>
+                            </div>
+
+                            <button type="button" class="btn btn-secondary" id="save-btn"
+                            onclick="save_input()">
+                            SAVE
+                            </button>
+
+                        </div>
                     </div>
                 </div>
-            </div>
+            </div> 
 
 <!-- Confirmation Modal -->
 <div class="modal fade" id="confirmatioinModal" tabindex="-1" role="dialog">
@@ -396,7 +450,47 @@
                 </div>
             </div>
         </div>
-    </template>        
+    </template>     
+    
+    <template id="edit-chemical-template">
+        <div class="card shadow-sm mb-3 edit-chemical">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <strong class="edit-chem-title">Chemical</strong>
+                    <button type="button" class="btn btn-sm btn-outline-danger"
+                            onclick="removeEditChemical(this)">
+                        Remove
+                    </button>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">Chemical Name</label>
+                    <input type="text" class="form-control edit-chem-cas">
+                </div>
+                <div class="row">
+                    <div class="col-6 mb-2">
+                        <label class="form-label">Size</label>
+                        <input type="number" min="0" step="0.01" class="form-control edit-chem-quantity">
+                    </div>
+                    <div class="col-6 mb-2">
+                        <label class="form-label">Unit</label>
+                        <input type="text" class="form-control edit-chem-unit">
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">State of Matter</label>
+                    <input type="text" class="form-control edit-chem-state">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">Manufacturer</label>
+                    <input type="text" class="form-control edit-chem-manufacturer">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">Catalog Number</label>
+                    <input type="text" class="form-control edit-chem-catalog">
+                </div>
+            </div>
+        </div>
+    </template>
     
 
 <script>
@@ -770,19 +864,153 @@ let chemCount = 0;
 function setText(id, text) {
     document.getElementById(id).textContent = text || "";
 }
+let activeContainerId = null;
 
 // Opens the view modal and puts data into it.
 function openView(btn) {
+    activeContainerId = btn.dataset.id;
     //set the text of the modal to the data from the button
     setText("view-title", btn.dataset.name);
     setText("view-size", btn.dataset.size);
-    setText("view-location", btn.dataset.location);
+    const viewLocation = document.getElementById("view-location");
+    viewLocation.textContent = btn.dataset.locationName;
+    viewLocation.dataset.location = btn.dataset.location;
     const data = document.getElementById("container-data-" + btn.dataset.id); 
     setText("view-notes", data.querySelector(".data-notes").textContent.trim());
 
     // Clear previous chemicals
     showHazards([...data.querySelectorAll(".data-hazard")].map(el => el.dataset)); // geting them hazards and adding them
     showChemicals([...data.querySelectorAll(".data-chemical")].map(el => el.dataset)); // getting them chemicals boiii
+}
+
+// Autofills the edit modal with the current data from the view modal
+function openEdit() {
+    // Populate the Edit modal with the current container information
+    document.getElementById("name-input").value = document.getElementById("view-title").textContent;
+    document.getElementById("size-input").value = document.getElementById("view-size").textContent;
+    document.getElementById("notes-input").value = document.getElementById("view-notes").textContent;
+    document.getElementById("location-input").value = document.getElementById("view-location").dataset.location;
+    const data = document.getElementById("container-data-" + activeContainerId);
+    const chemicals = [...data.querySelectorAll(".data-chemical")].map(el => ({
+        id: el.dataset.id,
+        pubchemCid: el.dataset.pubchemCid,
+        cas: el.dataset.cas,
+        quantity: el.dataset.quantity,
+        unit: el.dataset.unit,
+        state: el.dataset.state,
+        manufacturer: el.dataset.manufacturer,
+        catalog: el.dataset.catalog
+    }));
+    showEditChemicals(chemicals);
+}
+
+// 
+async function save_input() {
+    // Send the updated container and chemical information to Django
+    const response = await fetch('/update-container/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({
+            id: activeContainerId,
+            name: document.getElementById("name-input").value,
+            size: document.getElementById("size-input").value,
+            location: document.getElementById("location-input").value,
+            notes: document.getElementById("notes-input").value,
+            chemicals: collectEditChemicals()
+        })
+    });
+    // If Django successfully saves the information, update the page
+    if (response.ok) {
+        const data = await response.json();
+
+        // Update the info displayed in the View modal
+        setText("view-title", data.name);
+        setText("view-size", data.size);
+        setText("container-name-" + activeContainerId, data.name);
+        setText("container-size-" + activeContainerId, data.size);
+        setText("view-notes", data.notes);
+
+        // Update location in view modal and container table
+        setText("view-location", data.location);
+        document.getElementById("view-location").dataset.location = data.location_id;
+        setText("container-location-" + activeContainerId, data.location);
+
+        // Update the view data container with the new chemical information
+        const dataContainer = document.getElementById(
+        "container-data-" + activeContainerId
+    );
+
+    // Clear old chemical data
+    dataContainer.querySelectorAll(".data-chemical").forEach(el => el.remove());
+
+    // Rebuild hidden chemical data using Django's response
+    for (const chem of data.chemicals) {
+        const span = document.createElement("span");
+        span.className = "data-chemical";
+        span.dataset.id = chem.id;
+        span.dataset.name = chem.name;
+        span.dataset.cas = chem.cas;
+        span.dataset.pubchemCid = chem.pubchem_cid;
+        span.dataset.size = chem.quantity + " " + chem.unit;
+        span.dataset.quantity = chem.quantity;
+        span.dataset.unit = chem.unit;
+        span.dataset.state = chem.state;
+        span.dataset.manufacturer = chem.manufacturer;
+        span.dataset.catalog = chem.catalog;
+        dataContainer.appendChild(span);
+    }
+
+    // Refresh View modal
+    showChemicals(
+        [...dataContainer.querySelectorAll(".data-chemical")].map(el => el.dataset)
+    );
+        
+        // Close the Edit modal
+        const editModal = bootstrap.Modal.getInstance(
+            document.getElementById("edit-modal")
+        );
+
+        editModal.hide();
+
+        // Reopen the View modal after the Edit modal closes
+        document.getElementById("edit-modal").addEventListener(
+            "hidden.bs.modal",
+            function () {
+                const viewModal = new bootstrap.Modal(
+                    document.getElementById("view-modal")
+                );
+                viewModal.show();
+            },
+            { once: true }
+        );
+    } 
+    else {
+        const errorMessage = await response.text();
+        console.log("Status:", response.status);
+        console.log("Error:", errorMessage);
+        alert("Saving failed. Check the browser console.");
+    }
+}
+
+// Function to get the CSRF token from cookies
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let cookie of cookies) {
+            cookie = cookie.trim();
+            if (cookie.startsWith(name + '=')) {
+                cookieValue = decodeURIComponent(
+                    cookie.substring(name.length + 1)
+                );
+                break;
+            }
+        }
+    }
+    return cookieValue;
 }
 
 // When we get hazards this should get the icons the id of said hazards.
@@ -835,6 +1063,66 @@ function showChemicals(chemicals) {
         box.appendChild(card); // adds the card to the box
     }
     
+}
+// This function is meant to get the data of the chemicals and add them to the edit modal
+function showEditChemicals(chemicals) {
+    const box = document.getElementById("edit-chemicals"); // container where chemicals will be displayed
+    const template = document.getElementById("edit-chemical-template"); // template for the chemical card
+    box.innerHTML = ""; // Clear previous chemicals
+
+    // Loop through each chemical and create an editable card
+    for (const chem of chemicals) {
+        const card = template.content.cloneNode(true);
+        const chemical = card.querySelector(".edit-chemical");
+
+        // Preserve database IDs
+        chemical.dataset.id = chem.id;
+        chemical.dataset.pubchemCid = chem.pubchemCid;
+
+        // Fill in the existing chemical information
+        chemical.querySelector(".edit-chem-cas").value = chem.cas;
+        chemical.querySelector(".edit-chem-quantity").value = chem.quantity;
+        chemical.querySelector(".edit-chem-unit").value = chem.unit;
+        chemical.querySelector(".edit-chem-state").value = chem.state;
+        chemical.querySelector(".edit-chem-manufacturer").value = chem.manufacturer;
+        chemical.querySelector(".edit-chem-catalog").value = chem.catalog;
+        box.appendChild(card);
+    }
+}
+
+// add chemical card to edit modal
+function addEditChemical() {
+    const box = document.getElementById("edit-chemicals");
+    const template = document.getElementById("edit-chemical-template");
+    const card = template.content.cloneNode(true);
+    const chemical = card.querySelector(".edit-chemical");
+    chemical.dataset.id = "";
+    chemical.dataset.pubchemCid = "";
+    box.appendChild(card);
+}
+
+// remove chemical card from edit modal
+function removeEditChemical(button) {
+    button.closest(".edit-chemical").remove();
+}
+
+// grabs info from each card to be sent to Django
+function collectEditChemicals() {
+    // find all cards in edit modal
+    const cards = document.querySelectorAll(
+        "#edit-chemicals .edit-chemical"
+    );
+    //collects the data from each card and returns it as an array
+    return [...cards].map(card => ({
+        id: card.dataset.id,
+        pubchem_cid: card.dataset.pubchemCid,
+        chemical_cas: card.querySelector(".edit-chem-cas").value,
+        quantity: card.querySelector(".edit-chem-quantity").value,
+        preferred_unit: card.querySelector(".edit-chem-unit").value,
+        state_of_matter: card.querySelector(".edit-chem-state").value,
+        manufacturer: card.querySelector(".edit-chem-manufacturer").value,
+        catalog_number: card.querySelector(".edit-chem-catalog").value
+    }));
 }
 </script>
 

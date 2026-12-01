@@ -1,6 +1,10 @@
 from django.shortcuts import render, redirect
 from django.core.paginator import Paginator
 from django.conf import settings
+import json
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404
+from .models import Container, Location, ContainerChemicals
 
 from . import models
 from .forms import FilterForm, FilterAdminUser
@@ -124,6 +128,7 @@ def index(request):
                 "filter_form": form,
                 "page_obj": page_obj,
                 "user": get_user(request),
+                "locations": Location.objects.filter(is_hidden=False),
             })
             notes = request.POST.get("notes")
             # Department
@@ -421,3 +426,90 @@ def privacy(request):
     data = {}
     data["user"] = get_user(request)
     return render(request, "store/privacy.html", data)
+
+def update_container(request):
+    # only process requests sent using POST
+    if request.method == "POST":
+        # convert the data sent from js into a python dictionary
+        data = json.loads(request.body)
+
+        # get updated container information from the request
+        container_id = data.get("id")
+        updated_name = data.get("name")
+        updated_size = data.get("size")
+        updated_location = data.get("location")
+        updated_notes = data.get("notes")
+        updated_chemicals = data.get("chemicals", [])
+
+        # find the container being edited, or return a 404 error if it doesn't exist
+        container = get_object_or_404(Container, pk=container_id)
+
+        # update the container's information
+        container.product_name = updated_name
+        container.size = updated_size
+        container.location = get_object_or_404(Location, pk=updated_location)
+        container.location_name = container.location.name  # update the location_name field
+        container.notes = updated_notes
+        container.save()
+        # store the information for all chemicals that were successfully saved
+        saved_chemicals = []
+        
+        # loop through the updated chemicals and either update existing ones or create new ones
+        for chem_data in updated_chemicals:
+            chem_id = chem_data.get("id")
+            # if already has chemical id
+            if chem_id:
+                chemical = get_object_or_404(
+                    ContainerChemicals,
+                    pk=chem_id,
+                    container=container
+                )
+
+                chemical.chemical_cas = chem_data.get("chemical_cas")
+                chemical.quantity = chem_data.get("quantity")
+                chemical.preferred_unit = chem_data.get("preferred_unit")
+                chemical.state_of_matter = chem_data.get("state_of_matter")
+                chemical.manufacturer = chem_data.get("manufacturer")
+                chemical.catalog_number = chem_data.get("catalog_number")
+                chemical.save()
+
+            # if chem id is not provided
+            else:
+                chemical = ContainerChemicals.objects.create(
+                    container=container,
+                    chemical_cas=chem_data.get("chemical_cas"),
+                    pubchem_cid=1,
+                    quantity=chem_data.get("quantity"),
+                    preferred_unit=chem_data.get("preferred_unit"),
+                    state_of_matter=chem_data.get("state_of_matter"),
+                    manufacturer=chem_data.get("manufacturer"),
+                    catalog_number=chem_data.get("catalog_number")
+                )
+
+            # add saved chemical information to the response list
+            saved_chemicals.append({
+                "id": chemical.pk,
+                "name": chemical.chemical_cas,
+                "cas": chemical.chemical_cas,
+                "pubchem_cid": chemical.pubchem_cid,
+                "quantity": str(chemical.quantity),
+                "unit": chemical.preferred_unit,
+                "state": chemical.state_of_matter,
+                "manufacturer": chemical.manufacturer,
+                "catalog": chemical.catalog_number
+            })   
+        # delete chemicals that were removed
+        container.containerchemicals_set.exclude(pk__in=[chem["id"] for chem in saved_chemicals]).delete()   
+
+        # send updated info back to js
+        return JsonResponse({
+            "status": "success",
+            "name": container.product_name,
+            "size": container.size,
+            "location": str(container.location),
+            "location_id": container.location.pk,
+            "notes": container.notes,
+            "chemicals": saved_chemicals
+        })
+
+    return JsonResponse({"error": "Invalid request"}, status=405)
